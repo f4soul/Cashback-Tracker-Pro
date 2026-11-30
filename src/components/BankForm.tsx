@@ -100,6 +100,7 @@ export const BankForm: React.FC<BankFormProps> = memo(
     const fileInputRef = useRef<HTMLInputElement>(null);
     const bankDropdownRef = useRef<HTMLDivElement>(null);
     const categorySearchInputRef = useRef<HTMLInputElement>(null);
+    const selectedTraySectionRef = useRef<HTMLDivElement>(null);
     const selectedListContainerRef = useRef<HTMLDivElement>(null);
     const selectedRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
     const pendingScrollCategoryRef = useRef<string | null>(null);
@@ -119,11 +120,96 @@ export const BankForm: React.FC<BankFormProps> = memo(
       null,
     );
 
-    const { isScrolledDown, setScrollBadgeCount } = useModalScroll();
+    const {
+      isScrolledDown,
+      setScrollBadgeCount,
+      scrollContainerRef,
+      isScrollingToTopRef,
+    } = useModalScroll();
 
     useEffect(() => {
       setScrollBadgeCount(selectedCategories.length);
     }, [selectedCategories.length, setScrollBadgeCount]);
+
+    // Фиксация высоты блока «Выбранные», пока он полностью скрыт выше видимой области шторки:
+    // при любых добавлениях/снятиях категорий (1↔2↔3↔4↔5) внизу каталога высота выше сетки
+    // не меняется ни на субпиксель, полностью исключая 1px-сдвиги на дробных DPI.
+    useEffect(() => {
+      const trayEl = selectedTraySectionRef.current;
+      const scrollEl = scrollContainerRef.current;
+      if (!trayEl || !scrollEl) return;
+
+      let lockedHeight: number | null = null;
+      let prevHeight = trayEl.getBoundingClientRect().height;
+      let lastScrollTop = scrollEl.scrollTop;
+
+      const syncLockState = () => {
+        const scrollRect = scrollEl.getBoundingClientRect();
+        const trayRect = trayEl.getBoundingClientRect();
+
+        if (lockedHeight === null) {
+          if (scrollEl.scrollTop > 20 && trayRect.bottom <= scrollRect.top) {
+            lockedHeight = trayRect.height;
+            trayEl.style.height = `${lockedHeight}px`;
+            trayEl.style.overflow = "hidden";
+          } else if (Math.abs(trayRect.height - prevHeight) < 0.05) {
+            lastScrollTop = scrollEl.scrollTop;
+          }
+        } else {
+          if (
+            trayRect.bottom >= scrollRect.top - 8 ||
+            scrollEl.scrollTop <= 20
+          ) {
+            const prevLocked = lockedHeight;
+            lockedHeight = null;
+            trayEl.style.height = "";
+            trayEl.style.overflow = "";
+
+            const naturalHeight = trayEl.getBoundingClientRect().height;
+            prevHeight = naturalHeight;
+            const delta = naturalHeight - prevLocked;
+            if (
+              !isScrollingToTopRef.current &&
+              Math.abs(delta) > 0.25 &&
+              scrollEl.scrollTop > 0
+            ) {
+              scrollEl.scrollTop = Math.max(0, scrollEl.scrollTop + delta);
+            }
+            lastScrollTop = scrollEl.scrollTop;
+          }
+        }
+      };
+
+      const observer = new ResizeObserver(() => {
+        if (lockedHeight !== null) return;
+
+        const nextHeight = trayEl.getBoundingClientRect().height;
+        const delta = nextHeight - prevHeight;
+        prevHeight = nextHeight;
+
+        if (Math.abs(delta) < 0.25) return;
+
+        if (lastScrollTop > 20) {
+          const trayRect = trayEl.getBoundingClientRect();
+          const scrollRect = scrollEl.getBoundingClientRect();
+          if (trayRect.top < scrollRect.top) {
+            scrollEl.scrollTop = Math.max(0, lastScrollTop + delta);
+            lastScrollTop = scrollEl.scrollTop;
+          }
+        }
+      });
+
+      syncLockState();
+      scrollEl.addEventListener("scroll", syncLockState, { passive: true });
+      observer.observe(trayEl);
+
+      return () => {
+        scrollEl.removeEventListener("scroll", syncLockState);
+        observer.disconnect();
+        trayEl.style.height = "";
+        trayEl.style.overflow = "";
+      };
+    }, [scrollContainerRef, isScrollingToTopRef, showCropper]);
 
     // Закрытие выпадающего списка банков по клику вне области
     useEffect(() => {
@@ -803,6 +889,7 @@ export const BankForm: React.FC<BankFormProps> = memo(
 
         {/* Блок 2: Лоток выбранных категорий + однострочная панель пресетов % */}
         <div
+          ref={selectedTraySectionRef}
           className={clsx(
             "flex flex-col gap-2 transition-opacity duration-300 [overflow-anchor:none]",
             !selectedBankId && "opacity-50 pointer-events-none select-none",
@@ -1060,7 +1147,7 @@ export const BankForm: React.FC<BankFormProps> = memo(
                     }}
                     title={cat}
                     className={clsx(
-                      "min-h-[38px] pl-2.5 py-1.5 rounded-control text-left transition-[background-color,color,border-color,box-shadow,transform] active:scale-95 flex items-center justify-between gap-1.5 cursor-pointer border select-none",
+                      "h-[38px] pl-2.5 py-1.5 rounded-control text-left transition-[background-color,color,border-color,box-shadow,transform] active:scale-95 flex items-center justify-between gap-1.5 cursor-pointer border select-none",
                       isCustomCategory && !isSelected ? "pr-1" : "pr-2.5",
                       isSelected
                         ? "bg-[var(--accent-color)] text-white border-[var(--accent-color)] shadow-sm shadow-[var(--accent-color)]/20"

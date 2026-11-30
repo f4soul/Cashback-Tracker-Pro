@@ -53,6 +53,7 @@ export const Modal: React.FC<ModalProps> = ({
   const onCloseRef = useRef(onClose);
   const modalPanelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const isScrollingToTopRef = useRef(false);
   const [isScrolledDown, setIsScrolledDown] = useState(false);
   const [scrollBadgeCount, setScrollBadgeCount] = useState(0);
 
@@ -72,18 +73,30 @@ export const Modal: React.FC<ModalProps> = ({
   const setScrollContainerNode = useCallback((node: HTMLDivElement | null) => {
     scrollContainerRef.current = node;
     if (!node) {
+      isScrollingToTopRef.current = false;
       setIsScrolledDown(false);
       setScrollBadgeCount(0);
     }
   }, []);
 
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const nextScrolled = e.currentTarget.scrollTop > 140;
+    const scrollTop = e.currentTarget.scrollTop;
+    if (scrollTop <= 2) {
+      isScrollingToTopRef.current = false;
+    }
+    const nextScrolled = scrollTop > 140;
     setIsScrolledDown((prev) => (prev !== nextScrolled ? nextScrolled : prev));
   }, []);
 
+  const handleUserScrollStart = useCallback(() => {
+    isScrollingToTopRef.current = false;
+  }, []);
+
   const scrollToTop = useCallback(() => {
-    scrollContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    isScrollingToTopRef.current = true;
+    el.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   const scrollContextValue = useMemo<ModalScrollContextValue>(
@@ -91,6 +104,8 @@ export const Modal: React.FC<ModalProps> = ({
       isScrolledDown,
       scrollToTop,
       setScrollBadgeCount,
+      scrollContainerRef,
+      isScrollingToTopRef,
     }),
     [isScrolledDown, scrollToTop],
   );
@@ -198,20 +213,21 @@ export const Modal: React.FC<ModalProps> = ({
                           exit={{ opacity: 0 }}
                           transition={{ duration: 0.15, ease: "easeOut" }}
                           onClick={scrollToTop}
-                          className={clsx(
-                            "h-8 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-hover)] border border-[var(--border-hairline)] text-[12px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 transition-[background-color,color,border-color,transform] active:scale-95 cursor-pointer",
-                            scrollBadgeCount > 0 ? "pl-2.5 pr-[5px]" : "px-2.5",
-                          )}
+                          className="h-8 px-3 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-hover)] border border-[var(--border-hairline)] text-[12px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 transition-[background-color,color,border-color,transform] active:scale-95 cursor-pointer"
                           title="Прокрутить в начало окна"
                         >
                           <ArrowUp className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
                           <span className="leading-none">Наверх</span>
                           {scrollBadgeCount > 0 && (
-                            <span className="min-w-5 h-5 px-1.5 rounded-full bg-[var(--percent-bg)] text-[var(--percent-text)] text-[11px] font-bold tabular-nums leading-none inline-flex items-center justify-center shrink-0">
-                              <span className="translate-y-px leading-none">
+                            <>
+                              <span
+                                className="w-px h-3 bg-[var(--border-strong)] shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="leading-none font-bold tabular-nums text-[var(--accent-color)]">
                                 {scrollBadgeCount}
                               </span>
-                            </span>
+                            </>
                           )}
                         </motion.button>
                       )}
@@ -230,7 +246,9 @@ export const Modal: React.FC<ModalProps> = ({
                   <div
                     ref={setScrollContainerNode}
                     onScroll={handleScroll}
-                    className="px-3 pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:px-4 sm:pt-4 sm:pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] overflow-y-auto overscroll-contain w-full flex-1 min-h-0 scrollbar-hide flex flex-col"
+                    onWheel={handleUserScrollStart}
+                    onTouchStart={handleUserScrollStart}
+                    className="px-3 pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:px-4 sm:pt-4 sm:pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] overflow-y-auto overscroll-contain [overflow-anchor:none] w-full flex-1 min-h-0 scrollbar-hide flex flex-col"
                   >
                     {children}
                   </div>
