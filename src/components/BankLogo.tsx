@@ -93,7 +93,6 @@ export const BankLogo: React.FC<BankLogoProps> = memo(
             src={logoUrl}
             alt={bank.name}
             onError={() => setError(true)}
-            decoding="async"
             className={clsx(
               "w-full h-full object-contain object-center select-none",
               shapeSizes[logoShape],

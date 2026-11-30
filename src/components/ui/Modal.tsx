@@ -1,11 +1,23 @@
-import React, { Fragment, useEffect, useId, useRef } from "react";
+import React, {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Dialog } from "@headlessui/react";
-import { X } from "lucide-react";
+import { ArrowUp, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { registerModal } from "../../utils/scrollLock";
 import { useModalScrollLock } from "../../hooks/useModalScrollLock";
+import {
+  ModalScrollContext,
+  ModalScrollContextValue,
+} from "../../hooks/useModalScroll";
 
 export interface ModalProps {
   isOpen: boolean;
@@ -40,6 +52,9 @@ export const Modal: React.FC<ModalProps> = ({
   const modalId = useId();
   const onCloseRef = useRef(onClose);
   const modalPanelRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isScrolledDown, setIsScrolledDown] = useState(false);
+  const [scrollBadgeCount, setScrollBadgeCount] = useState(0);
 
   useModalScrollLock(isOpen, modalPanelRef);
 
@@ -53,6 +68,32 @@ export const Modal: React.FC<ModalProps> = ({
       onCloseRef.current();
     });
   }, [isOpen, modalId]);
+
+  const setScrollContainerNode = useCallback((node: HTMLDivElement | null) => {
+    scrollContainerRef.current = node;
+    if (!node) {
+      setIsScrolledDown(false);
+      setScrollBadgeCount(0);
+    }
+  }, []);
+
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const nextScrolled = e.currentTarget.scrollTop > 140;
+    setIsScrolledDown((prev) => (prev !== nextScrolled ? nextScrolled : prev));
+  }, []);
+
+  const scrollToTop = useCallback(() => {
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const scrollContextValue = useMemo<ModalScrollContextValue>(
+    () => ({
+      isScrolledDown,
+      scrollToTop,
+      setScrollBadgeCount,
+    }),
+    [isScrolledDown, scrollToTop],
+  );
 
   // По умолчанию просмотр данных (isBottomSheet=true) использует pointer-fine:items-center,
   // а формы ввода — sm:items-center.
@@ -95,16 +136,18 @@ export const Modal: React.FC<ModalProps> = ({
                 "items-end p-0 md:px-4 md:pt-4 md:pb-0",
             )}
           >
-            {/* Единый монолитный анимируемый блок с пружинной физикой (без layout="size") */}
+            {/* Единый монолитный анимируемый блок с пружинной физикой.
+                Отступление от AGENTS.md (п.5): исключён дробный scale (0.98 -> 1) и постоянный will-change-transform,
+                так как при пружинной анимации дробное масштабирование заставляет GPU растеризовать текст в текстуру
+                и перерисовывать глифы в конце анимации («эффект плавления шрифтов»). */}
             <Dialog.Panel as={Fragment}>
               <motion.div
                 ref={modalPanelRef}
-                initial={{ opacity: 0, y: 48, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
+                initial={{ opacity: 0, y: 48 }}
+                animate={{ opacity: 1, y: 0 }}
                 exit={{
                   opacity: 0,
                   y: 32,
-                  scale: 0.98,
                   transition: { duration: 0.18, ease: "easeInOut" },
                 }}
                 transition={{
@@ -114,7 +157,7 @@ export const Modal: React.FC<ModalProps> = ({
                   mass: 0.8,
                 }}
                 className={clsx(
-                  "relative w-full flex flex-col overflow-hidden pointer-events-auto bg-white dark:bg-[var(--surface-2)] transform translate-z-0 will-change-transform border-[var(--border-hairline)]",
+                  "relative w-full flex flex-col overflow-hidden pointer-events-auto bg-white dark:bg-[var(--surface-2)] [backface-visibility:hidden] antialiased border-[var(--border-hairline)]",
                   size === "wide" ? "md:max-w-[640px]" : "md:max-w-[500px]",
                   resolvedMode === "view" &&
                     clsx(
@@ -137,25 +180,61 @@ export const Modal: React.FC<ModalProps> = ({
                     ),
                 )}
               >
-                <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 border-b border-[var(--border-hairline)] bg-transparent shrink-0">
+                <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5 border-b border-[var(--border-hairline)] bg-transparent shrink-0">
                   <Dialog.Title
                     as="h3"
-                    className="text-base sm:text-lg font-bold text-[var(--text-primary)] tracking-tight"
+                    className="text-base sm:text-lg font-bold text-[var(--text-primary)] tracking-tight truncate"
                   >
                     {title}
                   </Dialog.Title>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="w-8 h-8 -mr-1 rounded-full bg-[var(--fill)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--fill-hover)] transition-[background-color,color,transform] cursor-pointer active:scale-95 shrink-0"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <AnimatePresence initial={false}>
+                      {isScrolledDown && (
+                        <motion.button
+                          key="modal-scroll-top"
+                          type="button"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.15, ease: "easeOut" }}
+                          onClick={scrollToTop}
+                          className={clsx(
+                            "h-8 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-hover)] border border-[var(--border-hairline)] text-[12px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 transition-[background-color,color,border-color,transform] active:scale-95 cursor-pointer",
+                            scrollBadgeCount > 0 ? "pl-2.5 pr-[5px]" : "px-2.5",
+                          )}
+                          title="Прокрутить в начало окна"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
+                          <span className="leading-none">Наверх</span>
+                          {scrollBadgeCount > 0 && (
+                            <span className="min-w-5 h-5 px-1.5 rounded-full bg-[var(--percent-bg)] text-[var(--percent-text)] text-[11px] font-bold tabular-nums leading-none inline-flex items-center justify-center shrink-0">
+                              <span className="translate-y-px leading-none">
+                                {scrollBadgeCount}
+                              </span>
+                            </span>
+                          )}
+                        </motion.button>
+                      )}
+                    </AnimatePresence>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="w-8 h-8 -mr-1 rounded-full bg-[var(--fill)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--fill-hover)] transition-[background-color,color,transform] cursor-pointer active:scale-95 shrink-0"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
                 </div>
                 {headerContent}
-                <div className="px-3 pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:px-4 sm:pt-4 sm:pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] overflow-y-auto overscroll-contain w-full flex-1 min-h-0 scrollbar-hide flex flex-col">
-                  {children}
-                </div>
+                <ModalScrollContext.Provider value={scrollContextValue}>
+                  <div
+                    ref={setScrollContainerNode}
+                    onScroll={handleScroll}
+                    className="px-3 pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:px-4 sm:pt-4 sm:pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] overflow-y-auto overscroll-contain w-full flex-1 min-h-0 scrollbar-hide flex flex-col"
+                  >
+                    {children}
+                  </div>
+                </ModalScrollContext.Provider>
               </motion.div>
             </Dialog.Panel>
           </div>
@@ -165,3 +244,5 @@ export const Modal: React.FC<ModalProps> = ({
     document.body,
   );
 };
+
+

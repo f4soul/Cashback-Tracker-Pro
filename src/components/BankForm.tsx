@@ -25,6 +25,7 @@ import { motion, AnimatePresence } from "motion/react";
 import Cropper from "react-easy-crop";
 import { getCroppedImg } from "../utils/cropImage";
 import { ConfirmModal } from "./ui/ConfirmModal";
+import { useModalScroll } from "../hooks/useModalScroll";
 import { sortCategoriesAsc, sortCategoriesCustom } from "../utils/sorting";
 import {
   pluralize,
@@ -99,6 +100,7 @@ export const BankForm: React.FC<BankFormProps> = memo(
     const fileInputRef = useRef<HTMLInputElement>(null);
     const bankDropdownRef = useRef<HTMLDivElement>(null);
     const categorySearchInputRef = useRef<HTMLInputElement>(null);
+    const selectedListContainerRef = useRef<HTMLDivElement>(null);
     const selectedRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
     const pendingScrollCategoryRef = useRef<string | null>(null);
 
@@ -116,6 +118,12 @@ export const BankForm: React.FC<BankFormProps> = memo(
     const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(
       null,
     );
+
+    const { isScrolledDown, setScrollBadgeCount } = useModalScroll();
+
+    useEffect(() => {
+      setScrollBadgeCount(selectedCategories.length);
+    }, [selectedCategories.length, setScrollBadgeCount]);
 
     // Закрытие выпадающего списка банков по клику вне области
     useEffect(() => {
@@ -220,16 +228,35 @@ export const BankForm: React.FC<BankFormProps> = memo(
       });
     }, []);
 
-    // Автоматическая прокрутка списка «Выбранные» к только что добавленной категории
+    // Изолированная прокрутка только внутреннего контейнера «Выбранные» (без scrollIntoView,
+    // который прокручивал всю родительскую модальную шторку в самый верх при выборе категорий внизу)
     useEffect(() => {
       const targetName = pendingScrollCategoryRef.current;
       if (!targetName) return;
 
+      const container = selectedListContainerRef.current;
       const rowEl = selectedRowRefs.current.get(targetName);
-      if (rowEl) {
-        pendingScrollCategoryRef.current = null;
+      pendingScrollCategoryRef.current = null;
+
+      if (container && rowEl) {
         requestAnimationFrame(() => {
-          rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          const containerRect = container.getBoundingClientRect();
+          const rowRect = rowEl.getBoundingClientRect();
+          if (rowRect.bottom > containerRect.bottom) {
+            container.scrollTo({
+              top:
+                container.scrollTop +
+                (rowRect.bottom - containerRect.bottom) +
+                4,
+              behavior: "smooth",
+            });
+          } else if (rowRect.top < containerRect.top) {
+            container.scrollTo({
+              top:
+                container.scrollTop - (containerRect.top - rowRect.top) - 4,
+              behavior: "smooth",
+            });
+          }
         });
       }
     }, [selectedCategories]);
@@ -479,8 +506,8 @@ export const BankForm: React.FC<BankFormProps> = memo(
 
     return (
       <div className="flex flex-col gap-3.5 flex-1">
-        {/* Блок 1: Компактный выпадающий селектор банка */}
-        <div ref={bankDropdownRef} className="relative z-30">
+        {/* Блок 1: Компактный выпадающий селектор банка (фиксированная высота предотвращает скачок при выборе банка) */}
+        <div ref={bankDropdownRef} className="relative z-30 [overflow-anchor:none]">
           {selectedBankId && currentBank ? (
             <div
               onClick={() => setIsBankPickerOpen((prev) => !prev)}
@@ -493,7 +520,8 @@ export const BankForm: React.FC<BankFormProps> = memo(
                 }
               }}
               className={clsx(
-                "flex items-center justify-between gap-3 p-3 rounded-control border transition-[border-color,background-color,box-shadow,transform] active:scale-[0.99] cursor-pointer group/trigger",
+                "w-full flex items-center justify-between gap-3 px-3 rounded-control border transition-[border-color,background-color,box-shadow] cursor-pointer group/trigger",
+                globalLogoShape === "rectangle" ? "h-[72px]" : "h-[62px]",
                 isBankPickerOpen
                   ? "bg-[var(--fill-hover)] border-[var(--accent-color)] ring-2 ring-[var(--accent-color)]/20"
                   : "bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-[var(--border-hairline)] hover:border-[var(--accent-color)]/40",
@@ -506,7 +534,7 @@ export const BankForm: React.FC<BankFormProps> = memo(
                     e.stopPropagation();
                     fileInputRef.current?.click();
                   }}
-                  className="relative group/logo cursor-pointer shrink-0"
+                  className="relative group/logo cursor-pointer shrink-0 flex items-center justify-center"
                   title="Изменить логотип"
                 >
                   <BankLogo
@@ -524,7 +552,7 @@ export const BankForm: React.FC<BankFormProps> = memo(
                     <Upload className="w-4 h-4 text-white" />
                   </div>
                 </button>
-                <div className="min-w-0">
+                <div className="min-w-0 flex flex-col justify-center gap-1">
                   <span className="font-bold text-[14px] text-[var(--text-primary)] block truncate tracking-tight leading-tight">
                     {currentBank.name}
                   </span>
@@ -534,9 +562,9 @@ export const BankForm: React.FC<BankFormProps> = memo(
                       e.stopPropagation();
                       fileInputRef.current?.click();
                     }}
-                    className="text-[11px] font-semibold text-[var(--accent-color)] hover:underline cursor-pointer mt-0.5 inline-flex items-center gap-1"
+                    className="text-[11px] font-semibold leading-tight text-[var(--accent-color)] hover:underline cursor-pointer inline-flex items-center gap-1 w-fit"
                   >
-                    <Upload className="w-3 h-3" />
+                    <Upload className="w-3 h-3 shrink-0" />
                     <span>Изменить логотип</span>
                   </button>
                   <input
@@ -589,21 +617,27 @@ export const BankForm: React.FC<BankFormProps> = memo(
               type="button"
               onClick={() => setIsBankPickerOpen((prev) => !prev)}
               className={clsx(
-                "w-full flex items-center justify-between gap-3 p-3 rounded-control border text-left transition-[background-color,border-color,box-shadow,transform] active:scale-[0.99] cursor-pointer group",
+                "w-full flex items-center justify-between gap-3 px-3 rounded-control border text-left transition-[background-color,border-color,box-shadow] cursor-pointer group",
+                globalLogoShape === "rectangle" ? "h-[72px]" : "h-[62px]",
                 isBankPickerOpen
                   ? "bg-[var(--fill-hover)] border-[var(--accent-color)] ring-2 ring-[var(--accent-color)]/20"
                   : "bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-[var(--border-hairline)] hover:border-[var(--accent-color)]/40",
               )}
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-[var(--accent-color)]/15 text-[var(--accent-color)] flex items-center justify-center shrink-0">
+                <div
+                  className={clsx(
+                    "bg-[var(--accent-color)]/15 text-[var(--accent-color)] flex items-center justify-center shrink-0",
+                    shapeClassesMedium[globalLogoShape],
+                  )}
+                >
                   <Landmark className="w-5 h-5" />
                 </div>
-                <div className="min-w-0">
-                  <span className="font-bold text-[14px] text-[var(--text-primary)] block truncate leading-tight">
+                <div className="min-w-0 flex flex-col justify-center gap-1">
+                  <span className="font-bold text-[14px] text-[var(--text-primary)] block truncate tracking-tight leading-tight">
                     Выберите банк
                   </span>
-                  <span className="text-[11px] font-medium text-[var(--text-secondary)] block truncate mt-0.5">
+                  <span className="text-[11px] font-medium leading-tight text-[var(--text-secondary)] block truncate">
                     Из списка или создайте свой
                   </span>
                 </div>
@@ -640,15 +674,15 @@ export const BankForm: React.FC<BankFormProps> = memo(
             </button>
           )}
 
-          {/* Выпадающее меню выбора банка */}
+          {/* Выпадающее меню выбора банка (чистый opacity-переход без 3D-слоя и кратная высота списка исключают мерцание нижней карточки) */}
           <AnimatePresence initial={false}>
             {isBankPickerOpen && (
               <motion.div
-                initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                transition={{ duration: 0.16, ease: "easeOut" }}
-                className="absolute left-0 right-0 top-full mt-1.5 z-40 rounded-card bg-white dark:bg-[var(--surface-2)] border border-[var(--border-strong)] shadow-[var(--elevation-highlight),0_16px_40px_rgba(0,0,0,0.18)] dark:shadow-[var(--elevation-highlight),0_24px_48px_rgba(0,0,0,0.75)] p-2 flex flex-col gap-1.5"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.14, ease: "easeOut" }}
+                className="absolute left-0 right-0 top-full mt-1.5 z-40 rounded-card overflow-hidden bg-white dark:bg-[var(--surface-2)] border border-[var(--border-strong)] shadow-[var(--elevation-highlight),0_16px_40px_rgba(0,0,0,0.18)] dark:shadow-[var(--elevation-highlight),0_24px_48px_rgba(0,0,0,0.75)] p-2 flex flex-col gap-1.5 antialiased"
               >
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-tertiary)] pointer-events-none" />
@@ -673,7 +707,14 @@ export const BankForm: React.FC<BankFormProps> = memo(
                   )}
                 </div>
 
-                <div className="max-h-[216px] overflow-y-auto overscroll-contain scrollbar-hide flex flex-col gap-0.5 pr-0.5">
+                <div
+                  className={clsx(
+                    "overflow-y-auto overscroll-contain scrollbar-hide flex flex-col gap-0.5 pr-0.5",
+                    globalLogoShape === "rectangle"
+                      ? "max-h-[198px]"
+                      : "max-h-[208px]",
+                  )}
+                >
                   {filteredBanks.map((bank) => {
                     const isCustom = bank.id.startsWith("custom_");
                     const isCurrent = bank.id === selectedBankId;
@@ -763,7 +804,7 @@ export const BankForm: React.FC<BankFormProps> = memo(
         {/* Блок 2: Лоток выбранных категорий + однострочная панель пресетов % */}
         <div
           className={clsx(
-            "flex flex-col gap-2 transition-opacity duration-300",
+            "flex flex-col gap-2 transition-opacity duration-300 [overflow-anchor:none]",
             !selectedBankId && "opacity-50 pointer-events-none select-none",
           )}
         >
@@ -794,11 +835,14 @@ export const BankForm: React.FC<BankFormProps> = memo(
           </div>
 
           {selectedCategories.length === 0 ? (
-            <div className="py-3 px-3 rounded-control bg-[var(--fill)] border border-dashed border-[var(--border-hairline)] text-center text-xs text-[var(--text-tertiary)]">
+            <div className="h-9 px-3 rounded-control bg-[var(--fill)] border border-dashed border-[var(--border-hairline)] flex items-center justify-center text-center text-xs text-[var(--text-tertiary)]">
               Выберите категории из списка ниже
             </div>
           ) : (
-            <div className="max-h-[182px] overflow-y-auto overscroll-contain scrollbar-hide flex flex-col gap-1 p-0.5 -m-0.5">
+            <div
+              ref={selectedListContainerRef}
+              className="max-h-[182px] overflow-y-auto overscroll-contain scrollbar-hide flex flex-col gap-1 p-0.5 -m-0.5"
+            >
               <AnimatePresence initial={false}>
                 {selectedCategories.map((cat) => {
                   const isFocused = cat.name === resolvedActiveCategoryName;
@@ -818,23 +862,16 @@ export const BankForm: React.FC<BankFormProps> = memo(
                           selectedRowRefs.current.delete(cat.name);
                         }
                       }}
-                      initial={{ opacity: 0, scale: 0.97, y: -4 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
                       exit={{
                         opacity: 0,
-                        scale: 0.97,
-                        y: -4,
-                        transition: { duration: 0.14, ease: "easeInOut" },
+                        transition: { duration: 0.12, ease: "easeOut" },
                       }}
-                      transition={{
-                        type: "spring",
-                        stiffness: 420,
-                        damping: 32,
-                        mass: 0.75,
-                      }}
+                      transition={{ duration: 0.14, ease: "easeOut" }}
                       onClick={() => setActiveCategoryName(cat.name)}
                       className={clsx(
-                        "cursor-pointer h-9 shrink-0 flex items-center justify-between gap-2 pl-3 pr-1 rounded-control border transition-[background-color,border-color,box-shadow] transform-gpu",
+                        "cursor-pointer h-9 shrink-0 flex items-center justify-between gap-2 pl-3 pr-1 rounded-control border transition-[background-color,border-color,box-shadow]",
                         isFocused
                           ? "bg-[var(--fill-hover)] border-[var(--accent-color)]/60 ring-1 ring-[var(--accent-color)]/20"
                           : "bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-[var(--border-hairline)]",
@@ -872,10 +909,15 @@ export const BankForm: React.FC<BankFormProps> = memo(
                                 ? `${inputCharWidth}ch`
                                 : "100%",
                             }}
-                            className="min-w-[1ch] max-w-[34px] bg-transparent text-center text-[12.5px] font-bold tabular-nums leading-none text-[var(--percent-text)] placeholder-[var(--text-tertiary)] focus:outline-none no-spinner"
+                            className={clsx(
+                              "min-w-[1ch] max-w-[34px] bg-transparent text-[12.5px] font-bold tabular-nums leading-none text-[var(--percent-text)] placeholder-[var(--text-tertiary)] focus:outline-none no-spinner",
+                              cat.percent.trim() !== "" && !hasPercentSign
+                                ? "text-right"
+                                : "text-center",
+                            )}
                           />
                           {cat.percent.trim() !== "" && !hasPercentSign && (
-                            <span className="text-[10px] font-bold text-[var(--percent-text)]/80 leading-none ml-[1px] shrink-0 select-none pointer-events-none">
+                            <span className="text-[11px] font-bold text-[var(--percent-text)]/85 leading-none ml-[0.5px] shrink-0 select-none pointer-events-none">
                               %
                             </span>
                           )}
@@ -900,40 +942,38 @@ export const BankForm: React.FC<BankFormProps> = memo(
             </div>
           )}
 
-          {/* Однострочная сетка быстрых пресетов % (7 равных колонок без переноса строк) */}
+          {/* Однострочная сетка быстрых пресетов % (постоянная высота исключает скачок макета при выборе первой категории) */}
           <div
             className={clsx(
-              "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+              "grid grid-cols-7 gap-1 pt-0.5 transition-opacity duration-200",
               selectedCategories.length > 0
-                ? "grid-rows-[1fr] opacity-100 pointer-events-auto"
-                : "grid-rows-[0fr] opacity-0 pointer-events-none",
+                ? "opacity-100 pointer-events-auto"
+                : "opacity-40 pointer-events-none select-none",
             )}
           >
-            <div className="overflow-hidden min-h-0">
-              <div className="grid grid-cols-7 gap-1 pt-0.5">
-                {QUICK_PERCENTS.map((val) => {
-                  const isMatch =
-                    activeCategoryObj &&
-                    activeCategoryObj.percent.trim() === val;
+            {QUICK_PERCENTS.map((val) => {
+              const isMatch =
+                selectedCategories.length > 0 &&
+                activeCategoryObj &&
+                activeCategoryObj.percent.trim() === val;
 
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => handleApplyQuickPercent(val)}
-                      className={clsx(
-                        "h-7 rounded-control border text-[11.5px] font-bold tabular-nums leading-none inline-flex items-center justify-center active:scale-95 transition-[background-color,border-color,color,transform] cursor-pointer",
-                        isMatch
-                          ? "bg-[var(--percent-bg)] border-[var(--accent-color)]/50 text-[var(--percent-text)]"
-                          : "bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-                      )}
-                    >
-                      {val}%
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  disabled={selectedCategories.length === 0}
+                  onClick={() => handleApplyQuickPercent(val)}
+                  className={clsx(
+                    "h-7 rounded-control border text-[11.5px] font-bold tabular-nums leading-none inline-flex items-center justify-center active:scale-95 transition-[background-color,border-color,color,transform] cursor-pointer",
+                    isMatch
+                      ? "bg-[var(--percent-bg)] border-[var(--accent-color)]/50 text-[var(--percent-text)]"
+                      : "bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                  )}
+                >
+                  {val}%
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -1006,45 +1046,22 @@ export const BankForm: React.FC<BankFormProps> = memo(
                   ? `${normalizedPercent}%`
                   : null;
 
-                if (isCustomCategory && !isSelected) {
-                  return (
-                    <div
-                      key={cat}
-                      className="min-h-[38px] flex items-center rounded-control border bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-secondary)] border-[var(--border-hairline)] transition-[background-color,color,border-color] overflow-hidden"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleCategory(cat)}
-                        className="pl-2.5 pr-1 py-1.5 flex-1 min-w-0 h-full flex items-center text-left hover:text-[var(--text-primary)] cursor-pointer transition-[color,transform] active:scale-[0.98]"
-                        title={cat}
-                      >
-                        <span className="text-[12.5px] font-medium leading-tight truncate min-w-0 flex-1">
-                          {cat}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setCategoryToDelete(cat);
-                        }}
-                        className="w-6 h-6 mr-1 rounded-full flex items-center justify-center text-[var(--text-tertiary)] hover:text-red-500 hover:bg-red-500/10 transition-[background-color,color,transform] active:scale-90 cursor-pointer shrink-0"
-                        title={`Удалить свою категорию «${cat}»`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  );
-                }
-
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={cat}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => toggleCategory(cat)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleCategory(cat);
+                      }
+                    }}
                     title={cat}
                     className={clsx(
-                      "min-h-[38px] px-2.5 py-1.5 rounded-control text-left transition-[background-color,color,border-color,box-shadow,transform] active:scale-95 flex items-center justify-between gap-1.5 cursor-pointer border",
+                      "min-h-[38px] pl-2.5 py-1.5 rounded-control text-left transition-[background-color,color,border-color,box-shadow,transform] active:scale-95 flex items-center justify-between gap-1.5 cursor-pointer border select-none",
+                      isCustomCategory && !isSelected ? "pr-1" : "pr-2.5",
                       isSelected
                         ? "bg-[var(--accent-color)] text-white border-[var(--accent-color)] shadow-sm shadow-[var(--accent-color)]/20"
                         : "bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-hairline)]",
@@ -1058,14 +1075,29 @@ export const BankForm: React.FC<BankFormProps> = memo(
                     >
                       {cat}
                     </span>
-                    {isSelected && (
+                    {isSelected ? (
                       <span className="text-[10px] font-bold tabular-nums leading-none px-1.5 py-0.5 rounded-[min(6px,var(--radius-sm))] bg-white/20 inline-flex items-center justify-center shrink-0">
                         {formattedPercentBadge || (
                           <Check className="w-3 h-3 stroke-[2.6]" />
                         )}
                       </span>
+                    ) : (
+                      isCustomCategory && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCategoryToDelete(cat);
+                          }}
+                          className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--text-tertiary)] hover:text-red-500 hover:bg-red-500/10 transition-[background-color,color,transform] active:scale-90 cursor-pointer shrink-0"
+                          title={`Удалить свою категорию «${cat}»`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )
                     )}
-                  </button>
+                  </div>
                 );
               })}
 
@@ -1085,8 +1117,101 @@ export const BankForm: React.FC<BankFormProps> = memo(
           </div>
         </div>
 
-        {/* Блок 4: Sticky-футер с лаконичной полноширинной кнопкой действия */}
-        <div className="pt-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] border-t border-[var(--border-hairline)] mt-auto sticky -bottom-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:-bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] -mb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:-mb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] -mx-3 sm:-mx-4 px-3 sm:px-4 bg-white dark:bg-[var(--surface-2)] z-20">
+        {/* Блок 4: Sticky-футер с контекстным Smart-доком процентов (при скролле вниз) и кнопкой сохранения */}
+        <div className="pt-2.5 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] border-t border-[var(--border-hairline)] mt-auto sticky -bottom-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:-bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] -mb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:-mb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] -mx-3 sm:-mx-4 px-3 sm:px-4 bg-white dark:bg-[var(--surface-2)] z-20">
+          {/* Smart-док быстрых процентов: плавно раскрывается только при прокрутке вниз, когда есть выбранные категории */}
+          <div
+            className={clsx(
+              "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
+              isScrolledDown &&
+                selectedCategories.length > 0 &&
+                Boolean(activeCategoryObj)
+                ? "grid-rows-[1fr] opacity-100 pointer-events-auto"
+                : "grid-rows-[0fr] opacity-0 pointer-events-none",
+            )}
+          >
+            <div className="overflow-hidden min-h-0">
+              <div className="pb-2.5 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2 px-2.5 h-8 rounded-control bg-[var(--fill)] border border-[var(--border-hairline)]">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-color)] shrink-0" />
+                    <span className="text-[12.5px] font-semibold text-[var(--text-primary)] truncate leading-tight">
+                      {activeCategoryObj?.name}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-medium text-[var(--text-tertiary)]">
+                      Кэшбек:
+                    </span>
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center justify-center w-[52px] h-6 px-1.5 rounded-[min(8px,var(--radius-sm))] bg-[var(--percent-bg)] border border-[var(--accent-color)]/45 focus-within:border-[var(--accent-color)] transition-[border-color] cursor-text"
+                    >
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="—"
+                        value={activeCategoryObj?.percent || ""}
+                        onChange={(e) =>
+                          activeCategoryObj &&
+                          updateCategoryPercent(
+                            activeCategoryObj.name,
+                            e.target.value,
+                          )
+                        }
+                        aria-label={`Процент для категории ${activeCategoryObj?.name || ""}`}
+                        style={{
+                          width: activeCategoryObj?.percent
+                            ? `${Math.min(5, Math.max(1, activeCategoryObj.percent.length))}ch`
+                            : "100%",
+                        }}
+                        className={clsx(
+                          "min-w-[1ch] max-w-[34px] bg-transparent text-[12px] font-bold tabular-nums leading-none text-[var(--percent-text)] placeholder-[var(--text-tertiary)] focus:outline-none no-spinner",
+                          activeCategoryObj &&
+                            activeCategoryObj.percent.trim() !== "" &&
+                            !activeCategoryObj.percent.includes("%")
+                            ? "text-right"
+                            : "text-center",
+                        )}
+                      />
+                      {activeCategoryObj &&
+                        activeCategoryObj.percent.trim() !== "" &&
+                        !activeCategoryObj.percent.includes("%") && (
+                          <span className="text-[11px] font-bold text-[var(--percent-text)]/85 leading-none ml-[0.5px] shrink-0 select-none pointer-events-none">
+                            %
+                          </span>
+                        )}
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1">
+                  {QUICK_PERCENTS.map((val) => {
+                    const isMatch =
+                      activeCategoryObj &&
+                      activeCategoryObj.percent.trim() === val;
+
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => handleApplyQuickPercent(val)}
+                        className={clsx(
+                          "h-7 rounded-control border text-[11.5px] font-bold tabular-nums leading-none inline-flex items-center justify-center active:scale-95 transition-[background-color,border-color,color,transform] cursor-pointer",
+                          isMatch
+                            ? "bg-[var(--percent-bg)] border-[var(--accent-color)]/50 text-[var(--percent-text)]"
+                            : "bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                        )}
+                      >
+                        {val}%
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={handleSave}
