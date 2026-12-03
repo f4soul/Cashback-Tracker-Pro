@@ -895,7 +895,7 @@ export const CurrentMonth: React.FC<CurrentMonthProps> = memo(
                   });
                 }}
                 aria-hidden={!isFabHidden}
-                className="fixed xl:hidden pwa-fab-bottom w-6 h-14 bg-[var(--accent-color)] text-white flex flex-col items-center justify-center shadow-[-2px_0_8px_rgba(0,0,0,0.18)] dark:shadow-[-2px_0_12px_rgba(0,0,0,0.4)] z-50 group cursor-pointer active:cursor-grabbing rounded-l-xl rounded-r-none touch-none select-none border-y border-l border-white/20"
+                className="fixed xl:hidden pwa-fab-bottom w-5 h-14 bg-[var(--accent-color)] text-white flex flex-col items-center justify-center shadow-[-2px_0_8px_rgba(0,0,0,0.18)] dark:shadow-[-2px_0_12px_rgba(0,0,0,0.4)] z-50 group cursor-pointer active:cursor-grabbing rounded-l-xl rounded-r-none touch-none select-none border-y border-l border-white/20"
                 style={{
                   right: 0,
                   y: fabY,

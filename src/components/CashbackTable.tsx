@@ -220,7 +220,7 @@ export const CashbackTable: React.FC<CashbackTableProps> = memo(
                     className={clsx(
                       "px-2.5 py-1 lg:h-full lg:px-3 lg:py-0 rounded-[max(6px,calc(var(--radius-sm)-2px))] text-[10px] lg:text-xs font-semibold leading-none inline-flex items-center justify-center gap-1.5 transition-[background-color,color,box-shadow] duration-200 cursor-pointer whitespace-nowrap",
                       activeSubTab === "table"
-                        ? "bg-[var(--accent-color)] text-white shadow-sm"
+                        ? "bg-[var(--fill-hover)] text-[var(--accent-color)] shadow-xs"
                         : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]",
                     )}
                     title="Таблица"
@@ -234,7 +234,7 @@ export const CashbackTable: React.FC<CashbackTableProps> = memo(
                     className={clsx(
                       "px-2.5 py-1 lg:h-full lg:px-3 lg:py-0 rounded-[max(6px,calc(var(--radius-sm)-2px))] text-[10px] lg:text-xs font-semibold leading-none inline-flex items-center justify-center gap-1.5 transition-[background-color,color,box-shadow] duration-200 cursor-pointer whitespace-nowrap",
                       activeSubTab === "list"
-                        ? "bg-[var(--accent-color)] text-white shadow-sm"
+                        ? "bg-[var(--fill-hover)] text-[var(--accent-color)] shadow-xs"
                         : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]",
                     )}
                     title="Список банков"
