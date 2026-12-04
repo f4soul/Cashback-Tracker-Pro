@@ -33,6 +33,7 @@
 | `useAuth` | Firebase Auth listener, обработка `getRedirectResult`, placeholder-user из `localStorage` до резолва авторизации |
 | `useThemeSync` | Синхронное применение CSS-переменных темы (`applyThemeToDom`), динамическое обновление `<meta name="theme-color">` и класса `.dark` |
 | `useModalScrollLock` | Блокировка прокрутки фона при открытых модалках через перехват `touchmove`/`wheel` без мутации `overflow: hidden` на `body`/`html` (предотвращает 100ms layout reflow фриз в iOS Safari) |
+| `useModalScroll` | Изолированное отслеживание прокрутки внутри `Modal` (`requestAnimationFrame`) и плавный скролл наверх без ререндера дочерних форм |
 | `useScrollVisibility` | Показ/скрытие плавающего header и мобильного bottom-nav при скролле с гистерезисом |
 | `useLogoPreloader` | Фоновая предзагрузка (`requestIdleCallback`) и декодирование SVG-логотипов банков |
 | `useLocalStorage` | Generic debounced-персист состояния в `localStorage` |
