@@ -12,7 +12,6 @@ interface ModalStackItem {
   onClose: () => void;
 }
 
-let lockCount = 0;
 const modalStack: ModalStackItem[] = [];
 
 function handleGlobalKeyDown(e: KeyboardEvent) {
@@ -26,30 +25,6 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
 }
 
 /**
- * Захватывает счётчик блокировки скролла (без мутации DOM style.overflow).
- */
-export function acquireScrollLock(): () => void {
-  if (typeof document === "undefined") return () => {};
-
-  lockCount++;
-
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    releaseScrollLock();
-  };
-}
-
-/**
- * Освобождает одну единицу счётчика блокировки скролла.
- */
-export function releaseScrollLock(): void {
-  if (typeof document === "undefined") return;
-  lockCount = Math.max(0, lockCount - 1);
-}
-
-/**
  * Регистрирует модальное окно в общем стеке LIFO.
  * При нажатии Escape закрывается только последняя (верхняя) модалка.
  *
@@ -60,7 +35,6 @@ export function releaseScrollLock(): void {
 export function registerModal(id: string, onClose: () => void): () => void {
   if (typeof window === "undefined") return () => {};
 
-  const releaseLock = acquireScrollLock();
   modalStack.push({ id, onClose });
 
   if (modalStack.length === 1) {
@@ -80,21 +54,5 @@ export function registerModal(id: string, onClose: () => void): () => void {
     if (modalStack.length === 0) {
       window.removeEventListener("keydown", handleGlobalKeyDown, true);
     }
-
-    releaseLock();
   };
-}
-
-/**
- * Возвращает текущее количество захваченных блокировок скролла.
- */
-export function getScrollLockCount(): number {
-  return lockCount;
-}
-
-/**
- * Возвращает текущий размер стека открытых модалок.
- */
-export function getModalStackSize(): number {
-  return modalStack.length;
 }

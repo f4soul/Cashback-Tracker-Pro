@@ -3,7 +3,7 @@ import { Sparkles, X } from "lucide-react";
 import versions from "../versions.json";
 
 export const showPwaUpdateToast = (onUpdate: () => void) => {
-  const latestVersion = versions[versions.length - 1]?.version || "1.30.0";
+  const latestVersion = versions[versions.length - 1]?.version || "1.15.1";
 
   toast.custom(
     (t) => (

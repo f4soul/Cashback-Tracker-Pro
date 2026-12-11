@@ -399,7 +399,7 @@ export const CurrentMonth: React.FC<CurrentMonthProps> = memo(
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [entryIdToDelete, setEntryIdToDelete] = useState<string | null>(null);
     const [activeSubTab, setActiveSubTab] = useState<"table" | "list">("table");
-    const [isFabHidden, setIsFabHidden] = useState(false);
+    const [isFabHidden, setIsFabHidden] = useState(true);
 
     const initialMetrics = useMemo(
       () => computeFabMetrics(getSavedFabSlot()),
@@ -433,10 +433,6 @@ export const CurrentMonth: React.FC<CurrentMonthProps> = memo(
       typeof window !== "undefined" ? window.scrollY : 0,
     );
     const fabHideLockedUntil = useRef(0);
-
-    useEffect(() => {
-      localStorage.removeItem("fab_hidden");
-    }, []);
 
     useEffect(() => {
       if (Number.isFinite(yOffset)) {
@@ -522,10 +518,6 @@ export const CurrentMonth: React.FC<CurrentMonthProps> = memo(
 
     useEffect(() => {
       const updateConstraints = () => {
-        if (window.innerWidth >= 1280) {
-          setIsFabHidden(false);
-        }
-
         const metrics = computeFabMetrics(getSavedFabSlot());
         setRightPos(metrics.rightPos);
         setDragConstraints({
@@ -784,6 +776,7 @@ export const CurrentMonth: React.FC<CurrentMonthProps> = memo(
                     setIsModalOpen(true);
                   }}
                   title="Добавить банк (смахните вправо, чтобы скрыть)"
+                  aria-label="Добавить банк"
                   className="w-14 h-14 bg-[var(--accent-color)] text-white rounded-full flex items-center justify-center shadow-lg shadow-[var(--accent-color)]/30 hover:shadow-[var(--accent-color)]/40 hover:brightness-110 transition-[filter,box-shadow,transform] cursor-pointer active:scale-95 border border-white/20"
                 >
                   <Plus className="w-7 h-7" />
@@ -895,7 +888,8 @@ export const CurrentMonth: React.FC<CurrentMonthProps> = memo(
                   });
                 }}
                 aria-hidden={!isFabHidden}
-                className="fixed xl:hidden pwa-fab-bottom w-5 h-14 bg-[var(--accent-color)] text-white flex flex-col items-center justify-center shadow-[-2px_0_8px_rgba(0,0,0,0.18)] dark:shadow-[-2px_0_12px_rgba(0,0,0,0.4)] z-50 group cursor-pointer active:cursor-grabbing rounded-l-xl rounded-r-none touch-none select-none border-y border-l border-white/20"
+                aria-label="Показать кнопку добавления банка"
+                className="fixed xl:hidden pwa-fab-bottom w-5 h-14 bg-[var(--accent-color)] text-white flex flex-col items-center justify-center shadow-[-2px_0_8px_rgba(0,0,0,0.18)] dark:shadow-[-2px_0_12px_rgba(0,0,0,0.4)] z-50 group cursor-pointer active:cursor-grabbing rounded-l-control rounded-r-none touch-none select-none border-y border-l border-white/20 before:content-[''] before:absolute before:-inset-y-1.5 before:-left-2.5 before:right-0"
                 style={{
                   right: 0,
                   y: fabY,
@@ -904,7 +898,7 @@ export const CurrentMonth: React.FC<CurrentMonthProps> = memo(
                   touchAction: "none",
                   pointerEvents: isFabHidden ? "auto" : "none",
                 }}
-                title="Показать кнопку (нажмите или потяните влево)"
+                title="Показать кнопку добавления (нажмите или потяните влево)"
               >
                 <div className="flex flex-col items-center justify-center -space-y-0.5 opacity-90 group-hover:opacity-100 transition-opacity pointer-events-none">
                   <ChevronUp className="w-3.5 h-3.5" />

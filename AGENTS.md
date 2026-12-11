@@ -43,7 +43,7 @@
 ### Слои приложения:
 - `views/*` — экраны (`CurrentMonth`, `Archive`, `Settings`). Знают про бизнес-данные, не обращаются к Firestore напрямую.
 - `components/*` — переиспользуемые UI-юниты (`CashbackTable`, `BankForm`, `BankLogo`, `MccDirectory`, `VersionHistory`, `ui/Modal`, `ui/ConfirmModal`, `ui/DropdownPortal`). Без побочных эффектов синхронизации с облаком.
-- `utils/*` — чистые функции и инфраструктурные утилиты без React-состояния (`date.ts`, `sorting.ts`, `format.ts`, `export.ts`, `bank.ts`, `cropImage.ts`, `mccData.ts`, `scrollLock.ts`).
+- `utils/*` — чистые функции и инфраструктурные утилиты без React-состояния (`date.ts`, `sorting.ts`, `format.ts`, `export.ts`, `cropImage.ts`, `mccData.ts`, `pwaToast.tsx`, `scrollLock.ts`).
 - `constants.ts` — статичные справочники (`BANKS`, `BANKS_MAP`, `COMMON_CATEGORIES`, `getBankDetails`).
 
 ---
