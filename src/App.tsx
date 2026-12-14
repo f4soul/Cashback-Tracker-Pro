@@ -45,22 +45,39 @@ const WalletIcon = ({ className = "w-6 h-6" }: { className?: string }) => {
   );
 };
 
-const AuthButton = ({
-  user,
-  isMobile = false,
-  isSyncing,
-  onLogoutClick,
-}: {
+interface AuthButtonProps {
   user: FirebaseUser | PlaceholderUser | null;
+  avatarUrl?: string | null;
   isMobile?: boolean;
   isSyncing: boolean;
   onLogoutClick: () => void;
-}) => {
+}
+
+const AuthButton = ({
+  user,
+  avatarUrl,
+  isMobile = false,
+  isSyncing,
+  onLogoutClick,
+}: AuthButtonProps) => {
+  const resolvedAvatar = avatarUrl || user?.photoURL || null;
+  const isInlineAvatar = Boolean(resolvedAvatar?.startsWith("data:"));
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(() =>
+    isInlineAvatar ? resolvedAvatar : null,
+  );
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
+  const isAvatarVisible =
+    Boolean(resolvedAvatar) &&
+    failedSrc !== resolvedAvatar &&
+    (isInlineAvatar || loadedSrc === resolvedAvatar);
+
   if (user) {
     return (
       <div className={clsx("flex items-center", isMobile ? "gap-1" : "w-full")}>
         <div
           onClick={() => isMobile && onLogoutClick()}
+          aria-label={isMobile ? `Профиль ${user.displayName || ""}`.trim() : undefined}
           className={clsx(
             "flex items-center group transition-[background-color,transform]",
             isMobile
@@ -80,14 +97,7 @@ const AuthButton = ({
               isMobile ? "w-full h-full" : "w-8 h-8",
             )}
           >
-            {user.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName || ""}
-                className="w-full h-full rounded-full object-cover pointer-events-none"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
+            {(!isAvatarVisible || !resolvedAvatar) && (
               <div className="w-full h-full rounded-full bg-[var(--accent-color)]/20 flex items-center justify-center">
                 <User
                   className={clsx(
@@ -96,6 +106,36 @@ const AuthButton = ({
                   )}
                 />
               </div>
+            )}
+            {resolvedAvatar && failedSrc !== resolvedAvatar && (
+              <img
+                ref={(el) => {
+                  if (
+                    el &&
+                    el.complete &&
+                    el.naturalWidth > 0 &&
+                    loadedSrc !== resolvedAvatar
+                  ) {
+                    setLoadedSrc(resolvedAvatar);
+                  }
+                }}
+                src={resolvedAvatar}
+                alt=""
+                decoding="sync"
+                loading="eager"
+                onLoad={() => setLoadedSrc(resolvedAvatar)}
+                onError={() => setFailedSrc(resolvedAvatar)}
+                className={clsx(
+                  "absolute inset-0 w-full h-full rounded-full object-cover pointer-events-none",
+                  isInlineAvatar
+                    ? "opacity-100"
+                    : clsx(
+                        "transition-opacity duration-200",
+                        isAvatarVisible ? "opacity-100" : "opacity-0",
+                      ),
+                )}
+                referrerPolicy="no-referrer"
+              />
             )}
             {isSyncing && !isMobile && (
               <div
@@ -197,7 +237,7 @@ export default function App() {
   }, []);
 
   // User auth state
-  const { user } = useAuth();
+  const { user, avatarUrl } = useAuth();
 
   // Central Cashback Store
   const {
@@ -441,6 +481,7 @@ export default function App() {
           <div className="mt-auto">
             <AuthButton
               user={user}
+              avatarUrl={avatarUrl}
               isSyncing={isSyncing}
               onLogoutClick={() => setIsLogoutModalOpen(true)}
             />
@@ -484,6 +525,7 @@ export default function App() {
             <AuthButton
               isMobile
               user={user}
+              avatarUrl={avatarUrl}
               isSyncing={isSyncing}
               onLogoutClick={() => setIsLogoutModalOpen(true)}
             />

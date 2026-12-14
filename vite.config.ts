@@ -55,6 +55,20 @@ export default defineConfig({
                 },
               },
             },
+            {
+              urlPattern: /^https:\/\/.*\.googleusercontent\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-avatars-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
         manifest: false,
